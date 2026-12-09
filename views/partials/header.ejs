@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title><%= title %></title>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+  <% if (currentUser) { %>
+    <nav class="navbar">
+      <div class="navbar-brand">StaffHub <span style="font-weight:400; font-size:0.85rem; opacity:0.85;">| <%= currentUser.role === 'hr' ? 'HR Admin Portal' : 'Employee Portal' %></span></div>
+      <div class="navbar-user">
+        <span><strong><%= currentUser.name %></strong> (<%= currentUser.department %>)</span>
+        <form action="/logout" method="POST" style="margin:0;">
+          <button type="submit" class="btn btn-sm btn-outline">Sign Out</button>
+        </form>
+      </div>
+    </nav>
+  <% } %>
+
+  <main class="container">
+    <% if (flash) { %>
+      <div class="flash flash-<%= flash.type %>"><%= flash.text %></div>
+    <% } %>

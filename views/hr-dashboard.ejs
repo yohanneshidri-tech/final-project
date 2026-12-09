@@ -1,0 +1,121 @@
+<%- include("partials/header") %>
+
+<div class="stats-grid">
+  <div class="stat-card">
+    <h3>Active Staff</h3>
+    <div class="stat-value"><%= stats.totalStaff %></div>
+  </div>
+  <div class="stat-card">
+    <h3>Pending Leave Requests</h3>
+    <div class="stat-value" style="color: var(--warning);"><%= stats.pendingCount %></div>
+  </div>
+  <div class="stat-card">
+    <h3>Approved Leaves</h3>
+    <div class="stat-value" style="color: var(--success);"><%= stats.approvedCount %></div>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom: 1.75rem;">
+  <h2>Leave Requests Queue</h2>
+  <% if (leaveRequests.length === 0) { %>
+    <p style="color: var(--muted);">No leave requests found.</p>
+  <% } else { %>
+    <table>
+      <thead>
+        <tr>
+          <th>Employee</th>
+          <th>Leave Details</th>
+          <th>Days</th>
+          <th>Status</th>
+          <th>Action / Note</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% leaveRequests.forEach(req => { %>
+          <tr>
+            <td>
+              <strong><%= req.employee?.name %></strong><br />
+              <small style="color: var(--muted);"><%= req.employee?.department %> · <%= req.employee?.leaveBalance %>d left</small>
+            </td>
+            <td>
+              <strong><%= req.leaveType %></strong> (<%= req.startDate.toDateString() %> – <%= req.endDate.toDateString() %>)<br />
+              <small style="color: var(--muted);"><%= req.reason %></small>
+            </td>
+            <td><%= req.days %></td>
+            <td><span class="badge badge-<%= req.status %>"><%= req.status %></span></td>
+            <td>
+              <% if (req.status === "pending") { %>
+                <form action="/leaves/<%= req._id %>/review" method="POST" style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                  <input type="text" name="reviewNote" placeholder="Optional note" style="width:140px; padding:0.35rem 0.5rem; font-size:0.8rem;" />
+                  <button type="submit" name="action" value="approve" class="btn btn-sm btn-success">Approve</button>
+                  <button type="submit" name="action" value="reject" class="btn btn-sm btn-danger">Reject</button>
+                </form>
+              <% } else { %>
+                <small style="color: var(--muted);"><%= req.reviewNote || "Reviewed" %></small>
+              <% } %>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  <% } %>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Add New Employee</h2>
+    <form action="/staff" method="POST">
+      <div class="form-group">
+        <label>Full Name</label>
+        <input type="text" name="name" placeholder="e.g. David Kato" required />
+      </div>
+      <div class="form-group">
+        <label>Work Email</label>
+        <input type="email" name="email" placeholder="david@staffhub.ug" required />
+      </div>
+      <div class="form-group">
+        <label>Temporary Password</label>
+        <input type="password" name="password" placeholder="Min 6 characters" required />
+      </div>
+      <div class="form-group">
+        <label>Department</label>
+        <input type="text" name="department" placeholder="e.g. Marketing" required />
+      </div>
+      <div class="form-group">
+        <label>Position</label>
+        <input type="text" name="position" placeholder="e.g. Brand Strategist" required />
+      </div>
+      <div class="form-group">
+        <label>Starting Leave Balance (Days)</label>
+        <input type="number" name="leaveBalance" value="20" min="0" required />
+      </div>
+      <button type="submit" class="btn" style="width: 100%;">Create Staff Account</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>Staff Directory</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th>
+          <th>Department & Role</th>
+          <th>Email</th>
+          <th>Leave Left</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% staffList.forEach(staff => { %>
+          <tr>
+            <td><strong><%= staff.name %></strong></td>
+            <td><%= staff.department %><br /><small style="color:var(--muted);"><%= staff.position %></small></td>
+            <td><%= staff.email %></td>
+            <td><strong><%= staff.leaveBalance %>d</strong></td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<%- include("partials/footer") %>

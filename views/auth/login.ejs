@@ -1,0 +1,26 @@
+<%- include("../partials/header") %>
+
+<div class="login-wrapper">
+  <div class="card">
+    <h1 style="font-size: 1.5rem; margin-bottom: 0.25rem; color: var(--primary);">StaffHub</h1>
+    <p style="color: var(--muted); font-size: 0.9rem; margin-bottom: 1.25rem;">
+      Staff Directory & Leave Management Portal
+    </p>
+
+    <form action="/login" method="POST">
+      <div class="form-group">
+        <label for="email">Work Email</label>
+        <input type="email" id="email" name="email" placeholder="you@staffhub.ug" required />
+      </div>
+
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" placeholder="••••••••" required />
+      </div>
+
+      <button type="submit" class="btn" style="width: 100%; margin-top: 0.5rem;">Sign In</button>
+    </form>
+  </div>
+</div>
+
+<%- include("../partials/footer") %>

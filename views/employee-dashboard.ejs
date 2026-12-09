@@ -1,0 +1,84 @@
+<%- include("partials/header") %>
+
+<div class="stats-grid">
+  <div class="stat-card">
+    <h3>Remaining Leave Balance</h3>
+    <div class="stat-value"><%= currentUser.leaveBalance %> Days</div>
+  </div>
+  <div class="stat-card">
+    <h3>Role & Title</h3>
+    <div class="stat-value" style="font-size: 1.25rem; color: var(--text); margin-top: 0.65rem;">
+      <%= currentUser.position %>
+    </div>
+  </div>
+  <div class="stat-card">
+    <h3>Total Requests</h3>
+    <div class="stat-value"><%= myRequests.length %></div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <div class="card">
+    <h2>Request Leave</h2>
+    <form action="/leaves" method="POST">
+      <div class="form-group">
+        <label for="leaveType">Leave Type</label>
+        <select id="leaveType" name="leaveType" required>
+          <option value="Annual">Annual Leave</option>
+          <option value="Sick">Sick Leave</option>
+          <option value="Personal">Personal Leave</option>
+          <option value="Unpaid">Unpaid Leave</option>
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label for="startDate">Start Date</label>
+        <input type="date" id="startDate" name="startDate" required />
+      </div>
+
+      <div class="form-group">
+        <label for="endDate">End Date</label>
+        <input type="date" id="endDate" name="endDate" required />
+      </div>
+
+      <div class="form-group">
+        <label for="reason">Reason</label>
+        <textarea id="reason" name="reason" rows="3" placeholder="Briefly explain your request..." required></textarea>
+      </div>
+
+      <button type="submit" class="btn" style="width: 100%;">Submit Request</button>
+    </form>
+  </div>
+
+  <div class="card">
+    <h2>My Leave History</h2>
+    <% if (myRequests.length === 0) { %>
+      <p style="color: var(--muted);">You haven't submitted any leave requests yet.</p>
+    <% } else { %>
+      <table>
+        <thead>
+          <tr>
+            <th>Type</th>
+            <th>Dates</th>
+            <th>Days</th>
+            <th>Status</th>
+            <th>HR Note</th>
+          </tr>
+        </thead>
+        <tbody>
+          <% myRequests.forEach(req => { %>
+            <tr>
+              <td><strong><%= req.leaveType %></strong><br /><small style="color:var(--muted);"><%= req.reason %></small></td>
+              <td><%= req.startDate.toDateString() %> –<br /><%= req.endDate.toDateString() %></td>
+              <td><%= req.days %></td>
+              <td><span class="badge badge-<%= req.status %>"><%= req.status %></span></td>
+              <td><%= req.reviewNote || "—" %></td>
+            </tr>
+          <% }) %>
+        </tbody>
+      </table>
+    <% } %>
+  </div>
+</div>
+
+<%- include("partials/footer") %>
