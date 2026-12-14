@@ -12,7 +12,7 @@ await User.deleteMany({});
 const hrPasswordHash = await bcrypt.hash(process.env.HR_PASSWORD, 10);
 const staffPasswordHash = await bcrypt.hash("Staff123!", 10);
 
-const [hrUser, alice, brian, clara] = await User.create([
+const [hrUser, david] = await User.create([
   {
     name: "Grace Namukasa",
     email: process.env.HR_EMAIL,
@@ -23,10 +23,23 @@ const [hrUser, alice, brian, clara] = await User.create([
     leaveBalance: 20,
   },
   {
+    name: "David Mugisha",
+    email: "david@staffhub.ug",
+    passwordHash: staffPasswordHash,
+    role: "manager",
+    department: "Engineering",
+    position: "Engineering Manager",
+    leaveBalance: 20,
+  },
+]);
+
+const [alice, brian, clara] = await User.create([
+  {
     name: "Alice Nalwoga",
     email: "alice@staffhub.ug",
     passwordHash: staffPasswordHash,
     role: "employee",
+    manager: david._id,
     department: "Engineering",
     position: "Frontend Developer",
     leaveBalance: 17,
@@ -84,6 +97,7 @@ await LeaveRequest.create([
 ]);
 
 console.log("Database seeded successfully!");
-console.log("HR Login:", process.env.HR_EMAIL, "/", process.env.HR_PASSWORD);
+console.log("HR Login:", process.env.HR_EMAIL);
+console.log("Manager Login: david@staffhub.ug / Staff123!");
 console.log("Employee Login: alice@staffhub.ug / Staff123!");
 process.exit(0);
