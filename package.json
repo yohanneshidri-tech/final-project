@@ -12,6 +12,7 @@
     "dotenv": "^16.6.1",
     "ejs": "^3.1.10",
     "express": "^4.22.3",
+    "express-async-errors": "^3.1.1",
     "express-session": "^1.19.0",
     "mongoose": "^8.24.13"
   }

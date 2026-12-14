@@ -1,5 +1,6 @@
 import "dotenv/config";
 import express from "express";
+import "express-async-errors";
 import session from "express-session";
 import bcrypt from "bcryptjs";
 import connectDB from "./config/db.js";
@@ -121,18 +122,44 @@ app.get("/dashboard", requireAuth, async (req, res) => {
 });
 
 // 7. Employee Action: Submit a Leave Request
+const countWorkingDays = (start, end) => {
+  let count = 0;
+  const day = new Date(start);
+  while (day <= end) {
+    const weekday = day.getUTCDay(); // 0 = Sunday, 6 = Saturday
+    if (weekday !== 0 && weekday !== 6) count++;
+    day.setUTCDate(day.getUTCDate() + 1);
+  }
+  return count;
+};
+
 app.post("/leaves", requireAuth, async (req, res) => {
   const user = res.locals.currentUser;
   const { leaveType, startDate, endDate, reason } = req.body;
 
   const start = new Date(startDate);
   const end = new Date(endDate);
-  if (end < start) {
-    req.session.flash = { type: "error", text: "End date cannot be earlier than start date." };
+  if (isNaN(start) || isNaN(end) || end < start) {
+    req.session.flash = { type: "error", text: "Please choose valid dates. The end date cannot be earlier than the start date." };
     return res.redirect("/dashboard");
   }
 
-  const days = Math.ceil((end - start) / (1000 * 60 * 60 * 24)) + 1;
+  const days = countWorkingDays(start, end);
+  if (days === 0) {
+    req.session.flash = { type: "error", text: "Those dates are only weekend days. Please choose working days." };
+    return res.redirect("/dashboard");
+  }
+
+  const overlap = await LeaveRequest.findOne({
+    employee: user._id,
+    status: { $in: ["pending", "approved"] },
+    startDate: { $lte: end },
+    endDate: { $gte: start },
+  });
+  if (overlap) {
+    req.session.flash = { type: "error", text: "You already have a pending or approved leave request that overlaps these dates." };
+    return res.redirect("/dashboard");
+  }
 
   if (leaveType !== "Unpaid" && days > user.leaveBalance) {
     req.session.flash = {
@@ -151,7 +178,7 @@ app.post("/leaves", requireAuth, async (req, res) => {
     reason,
   });
 
-  req.session.flash = { type: "success", text: `Leave request for ${days} day(s) submitted!` };
+  req.session.flash = { type: "success", text: `Leave request for ${days} working day(s) submitted!` };
   res.redirect("/dashboard");
 });
 // 8. HR Action: Approve or Reject a Leave Request
@@ -161,6 +188,16 @@ app.post("/leaves/:id/review", requireAuth, requireHR, async (req, res) => {
 
   if (!leave || leave.status !== "pending") {
     req.session.flash = { type: "error", text: "Leave request not found or already reviewed." };
+    return res.redirect("/dashboard");
+  }
+
+  if (!["approve", "reject"].includes(action)) {
+    req.session.flash = { type: "error", text: "Invalid action." };
+    return res.redirect("/dashboard");
+  }
+
+  if (action === "reject" && !reviewNote?.trim()) {
+    req.session.flash = { type: "error", text: "Please give a reason when rejecting a request." };
     return res.redirect("/dashboard");
   }
 
@@ -210,6 +247,11 @@ app.post("/staff", requireAuth, requireHR, async (req, res) => {
 
   req.session.flash = { type: "success", text: `${name} added to StaffHub!` };
   res.redirect("/dashboard");
+});
+// Error handler: stops one bad request from crashing the server
+app.use((error, req, res, next) => {
+  console.error(error.message);
+  res.status(500).send("Something went wrong.");
 });
 
 app.listen(PORT, () => {
