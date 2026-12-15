@@ -105,7 +105,8 @@ app.get("/dashboard", requireAuth, async (req, res) => {
   const user = res.locals.currentUser;
 
   if (user.role === "hr") {
-    const staffList = await User.find({ role: { $in: ["employee", "manager"] } }).sort({ name: 1 }).lean();
+      const staffList = await User.find({ role: { $in: ["employee", "manager"] } }).populate("manager", "name").sort({ name: 1 }).lean();
+    const managers = await User.find({ role: "manager" }).sort({ name: 1 }).lean();
     const leaveRequests = await LeaveRequest.find()
       .populate("employee", "name department position leaveBalance")
       .populate("reviewedBy", "name")
@@ -120,7 +121,8 @@ app.get("/dashboard", requireAuth, async (req, res) => {
 
     return res.render("hr-dashboard", {
       title: "HR Dashboard — StaffHub",
-      staffList,
+            staffList,
+      managers,
       leaveRequests,
       stats,
     });
@@ -299,12 +301,22 @@ app.post("/leaves/:id/review", requireAuth, requireHR, async (req, res) => {
 
 // 10. HR Action: Add a New Employee
 app.post("/staff", requireAuth, requireHR, async (req, res) => {
-  const { name, email, password, department, position, leaveBalance } = req.body;
+  const { name, email, password, department, position, leaveBalance, manager } = req.body;
 
   const existing = await User.findOne({ email: email?.toLowerCase().trim() });
   if (existing) {
     req.session.flash = { type: "error", text: "An account with that email already exists." };
     return res.redirect("/dashboard");
+  }
+
+  let managerId = null;
+  if (manager) {
+    const chosen = await User.findOne({ _id: manager, role: "manager" });
+    if (!chosen) {
+      req.session.flash = { type: "error", text: "The chosen manager was not found." };
+      return res.redirect("/dashboard");
+    }
+    managerId = chosen._id;
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
@@ -313,6 +325,7 @@ app.post("/staff", requireAuth, requireHR, async (req, res) => {
     email,
     passwordHash,
     role: "employee",
+    manager: managerId,
     department,
     position,
     leaveBalance: Number(leaveBalance) || 20,

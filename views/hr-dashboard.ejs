@@ -91,6 +91,15 @@
         <label>Starting Leave Balance (Days)</label>
         <input type="number" name="leaveBalance" value="20" min="0" required />
       </div>
+            <div class="form-group">
+        <label>Line Manager</label>
+        <select name="manager">
+          <option value="">No manager (requests go straight to HR)</option>
+          <% managers.forEach(m => { %>
+            <option value="<%= m._id %>"><%= m.name %> (<%= m.department %>)</option>
+          <% }) %>
+        </select>
+      </div>
       <button type="submit" class="btn" style="width: 100%;">Create Staff Account</button>
     </form>
   </div>
@@ -110,7 +119,7 @@
         <% staffList.forEach(staff => { %>
           <tr>
             <td><strong><%= staff.name %></strong></td>
-            <td><%= staff.department %><br /><small style="color:var(--muted);"><%= staff.position %></small></td>
+            <td><%= staff.department %><br /><small style="color:var(--muted);"><%= staff.position %><%= staff.manager ? " · Reports to " + staff.manager.name : "" %></small></td>
             <td><%= staff.email %></td>
             <td><strong><%= staff.leaveBalance %>d</strong></td>
           </tr>
