@@ -12,6 +12,10 @@ StaffHub is a web-based staff and leave management system. It gives a company on
 - See remaining leave balance, position and total requests
 - Request leave (Annual, Sick, Personal or Unpaid) with dates and a reason
 - See leave history with the status (pending, approved or rejected) and HR's note
+**Line Manager**
+- See their team and the team's leave requests
+- Approve a request (it goes on to HR) or reject it with a reason
+- Request their own leave, which goes to HR
 
 **HR**
 - See all leave requests in one queue
@@ -94,8 +98,10 @@ npm run dev
 | Employee | `alice@staffhub.ug` | `Staff123!` |
 | Employee | `brian@staffhub.ug` | `Staff123!` |
 | Employee | `clara@staffhub.ug` | `Staff123!` |
+| Line Manager | `david@staffhub.ug` | `Staff123!` |
 
 ## Rules enforced by the app
+- Leave goes to the employee's line manager first, then to HR. Employees with no manager go straight to HR
 
 - Leave is counted in working days (Monday to Friday)
 - A leave request cannot overlap an existing pending or approved request
@@ -112,7 +118,7 @@ This is a learning project, and I know about these limits:
 - Forms have no protection against forged requests (CSRF)
 - Sessions are kept in memory, so they are lost when the server restarts
 - The seed script deletes all users and leave requests when run
-- Only some roles from the system guide are built so far
+- Only HR, Line Manager and Employee roles are built so far
 
 ## Planned improvements
 

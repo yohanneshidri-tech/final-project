@@ -3,10 +3,14 @@ import bcrypt from "bcryptjs";
 import connectDB from "./config/db.js";
 import User from "./models/User.js";
 import LeaveRequest from "./models/LeaveRequest.js";
+import Attendance from "./models/Attendance.js";
+import AttendanceCorrection from "./models/AttendanceCorrection.js";
 
 await connectDB();
 
 await LeaveRequest.deleteMany({});
+await Attendance.deleteMany({});
+await AttendanceCorrection.deleteMany({});
 await User.deleteMany({});
 
 const hrPasswordHash = await bcrypt.hash(process.env.HR_PASSWORD, 10);

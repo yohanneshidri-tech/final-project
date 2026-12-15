@@ -1,0 +1,31 @@
+<% if (corrections.length > 0) { %>
+  <div class="card" style="margin-bottom: 1.75rem;">
+    <h2>Attendance Corrections Waiting for Review</h2>
+    <table>
+      <thead>
+        <tr>
+          <th>Employee</th>
+          <th>Date and times</th>
+          <th>Reason</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% corrections.forEach(c => { %>
+          <tr>
+            <td><strong><%= c.employee?.name %></strong></td>
+            <td><%= c.date %><br /><small style="color: var(--muted);"><%= c.checkIn %> – <%= c.checkOut || "—" %></small></td>
+            <td><%= c.reason %></td>
+            <td>
+              <form action="/corrections/<%= c._id %>/review" method="POST" style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                <input type="text" name="reviewNote" placeholder="Note (required to reject)" style="width:170px; padding:0.35rem 0.5rem; font-size:0.8rem;" />
+                <button type="submit" name="action" value="approve" class="btn btn-sm btn-success">Approve</button>
+                <button type="submit" name="action" value="reject" class="btn btn-sm btn-danger">Reject</button>
+              </form>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  </div>
+<% } %>

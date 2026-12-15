@@ -9,6 +9,10 @@
     <h3>Waiting for My Review</h3>
     <div class="stat-value" style="color: var(--warning);"><%= teamRequests.filter(r => r.status === "pending_manager").length %></div>
   </div>
+  <div class="stat-card">
+    <h3>Corrections to Review</h3>
+    <div class="stat-value" style="color: var(--warning);"><%= corrections.length %></div>
+  </div>
 </div>
 
 <div class="card" style="margin-bottom: 1.75rem;">
@@ -56,6 +60,46 @@
     </table>
   <% } %>
 </div>
+
+<div class="card" style="margin-bottom: 1.75rem;">
+  <h2>Team Attendance Today (<%= today %>)</h2>
+  <% if (teamToday.length === 0) { %>
+    <p style="color: var(--muted);">You have no team members yet.</p>
+  <% } else { %>
+    <table>
+      <thead>
+        <tr>
+          <th>Employee</th>
+          <th>Check in</th>
+          <th>Check out</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% teamToday.forEach(t => { %>
+          <tr>
+            <td><strong><%= t.member.name %></strong><br /><small style="color: var(--muted);"><%= t.member.position %></small></td>
+            <td><%= formatTime(t.record?.checkIn) %></td>
+            <td><%= formatTime(t.record?.checkOut) %></td>
+            <td>
+              <% if (t.record) { %>
+                <span class="badge badge-<%= t.record.status %>"><%= t.record.status %></span>
+              <% } else { %>
+                <small style="color: var(--muted);"><%= t.label %></small>
+              <% } %>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  <% } %>
+</div>
+
+<%- include("partials/corrections-queue") %>
+
+<%- include("partials/attendance-panel") %>
+
+<%- include("partials/correction-form") %>
 
 <%- include("partials/leave-panels") %>
 

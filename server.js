@@ -6,11 +6,28 @@ import bcrypt from "bcryptjs";
 import connectDB from "./config/db.js";
 import User from "./models/User.js";
 import LeaveRequest from "./models/LeaveRequest.js";
+import Attendance from "./models/Attendance.js";
+import AttendanceCorrection from "./models/AttendanceCorrection.js";
 
 const app = express();
 const PORT = process.env.PORT || 3000;
 
 await connectDB();
+// Attendance settings (Kampala time)
+const KAMPALA = "Africa/Kampala";
+
+const kampalaDate = (d = new Date()) => d.toLocaleDateString("en-CA", { timeZone: KAMPALA }); // YYYY-MM-DD
+
+const kampalaMinutes = (d = new Date()) => {
+  const [h, m] = d
+    .toLocaleTimeString("en-GB", { timeZone: KAMPALA, hour: "2-digit", minute: "2-digit", hourCycle: "h23" })
+    .split(":")
+    .map(Number);
+  return h * 60 + m;
+};
+
+const formatTime = (d) =>
+  d ? d.toLocaleTimeString("en-GB", { timeZone: KAMPALA, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) : "—";
 
 // 1. View engine & static files
 app.set("view engine", "ejs");
@@ -39,8 +56,8 @@ app.use(async (req, res, next) => {
   res.locals.currentUser = null;
   res.locals.flash = req.session.flash || null;
   delete req.session.flash;
-  res.locals.statusLabel = (status) => statusLabels[status] || status;
-
+   res.locals.statusLabel = (status) => statusLabels[status] || status;
+  res.locals.formatTime = formatTime;
   if (req.session.userId) {
     res.locals.currentUser = await User.findById(req.session.userId).lean();
   }
@@ -107,6 +124,11 @@ app.get("/dashboard", requireAuth, async (req, res) => {
   if (user.role === "hr") {
       const staffList = await User.find({ role: { $in: ["employee", "manager"] } }).populate("manager", "name").sort({ name: 1 }).lean();
     const managers = await User.find({ role: "manager" }).sort({ name: 1 }).lean();
+    const noManagerIds = staffList.filter((s) => !s.manager).map((s) => s._id);
+    const corrections = await AttendanceCorrection.find({ employee: { $in: noManagerIds }, status: "pending" })
+      .populate("employee", "name")
+      .sort({ createdAt: -1 })
+      .lean();
     const leaveRequests = await LeaveRequest.find()
       .populate("employee", "name department position leaveBalance")
       .populate("reviewedBy", "name")
@@ -122,7 +144,8 @@ app.get("/dashboard", requireAuth, async (req, res) => {
     return res.render("hr-dashboard", {
       title: "HR Dashboard — StaffHub",
             staffList,
-      managers,
+            managers,
+      corrections,
       leaveRequests,
       stats,
     });
@@ -132,28 +155,66 @@ app.get("/dashboard", requireAuth, async (req, res) => {
     .populate("reviewedBy", "name")
     .sort({ createdAt: -1 })
     .lean();
+          const today = kampalaDate();
+  const todayRecord = await Attendance.findOne({ employee: user._id, date: today }).lean();
+  const attendanceHistory = await Attendance.find({ employee: user._id }).sort({ date: -1 }).limit(7).lean();
+  const myCorrections = await AttendanceCorrection.find({ employee: user._id }).sort({ createdAt: -1 }).limit(5).lean();
 
   if (user.role === "manager") {
     const team = await User.find({ manager: user._id }).sort({ name: 1 }).lean();
-    const teamRequests = await LeaveRequest.find({ employee: { $in: team.map((m) => m._id) } })
+    const teamIds = team.map((m) => m._id);
+
+    const teamRequests = await LeaveRequest.find({ employee: { $in: teamIds } })
       .populate("employee", "name department position leaveBalance")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const teamRecords = await Attendance.find({ employee: { $in: teamIds }, date: today }).lean();
+    const onLeaveToday = await LeaveRequest.find({
+      employee: { $in: teamIds },
+      status: "approved",
+      startDate: { $lte: new Date(today) },
+      endDate: { $gte: new Date(today) },
+    }).lean();
+    const weekday = new Date(today).getUTCDay();
+
+    const teamToday = team.map((member) => {
+      const record = teamRecords.find((a) => String(a.employee) === String(member._id));
+      const onLeave = onLeaveToday.some((l) => String(l.employee) === String(member._id));
+      let label = "Not checked in";
+      if (!record && (weekday === 0 || weekday === 6)) label = "Day off";
+      else if (!record && onLeave) label = "On leave";
+      return { member, record, label };
+    });
+
+    const corrections = await AttendanceCorrection.find({ employee: { $in: teamIds }, status: "pending" })
+      .populate("employee", "name")
       .sort({ createdAt: -1 })
       .lean();
 
     return res.render("manager-dashboard", {
       title: "Manager Portal — StaffHub",
+      today,
+      todayRecord,
+      attendanceHistory,
+      myCorrections,
       team,
       teamRequests,
+      teamToday,
+      corrections,
       myRequests,
     });
   }
 
   res.render("employee-dashboard", {
     title: "My Portal — StaffHub",
+    today,
+    todayRecord,
+    attendanceHistory,
+    myCorrections,
     myRequests,
   });
 });
-
 // 7. Employee Action: Submit a Leave Request
 const countWorkingDays = (start, end) => {
   let count = 0;
@@ -301,7 +362,7 @@ app.post("/leaves/:id/review", requireAuth, requireHR, async (req, res) => {
 
 // 10. HR Action: Add a New Employee
 app.post("/staff", requireAuth, requireHR, async (req, res) => {
-  const { name, email, password, department, position, leaveBalance, manager } = req.body;
+  const { name, email, password, department, position, leaveBalance, manager, workStart, graceMinutes } = req.body;
 
   const existing = await User.findOne({ email: email?.toLowerCase().trim() });
   if (existing) {
@@ -325,13 +386,158 @@ app.post("/staff", requireAuth, requireHR, async (req, res) => {
     email,
     passwordHash,
     role: "employee",
-    manager: managerId,
+        manager: managerId,
+    workStart: /^([01]\d|2[0-3]):[0-5]\d$/.test(workStart || "") ? workStart : "08:30",
+    graceMinutes: graceMinutes !== "" && Number(graceMinutes) >= 0 ? Number(graceMinutes) : 15,
     department,
     position,
     leaveBalance: Number(leaveBalance) || 20,
   });
 
   req.session.flash = { type: "success", text: `${name} added to StaffHub!` };
+  res.redirect("/dashboard");
+});
+// 11. Attendance: Check in and check out
+app.post("/attendance/check-in", requireAuth, async (req, res) => {
+  const user = res.locals.currentUser;
+  const now = new Date();
+  const today = kampalaDate(now);
+  const todayDate = new Date(today); // midnight (UTC) of today's Kampala date
+  const weekday = todayDate.getUTCDay(); // 0 = Sunday, 6 = Saturday
+
+  if (weekday === 0 || weekday === 6) {
+    req.session.flash = { type: "error", text: "Today is a weekend. Attendance is only recorded on working days." };
+    return res.redirect("/dashboard");
+  }
+
+  const onLeave = await LeaveRequest.findOne({
+    employee: user._id,
+    status: "approved",
+    startDate: { $lte: todayDate },
+    endDate: { $gte: todayDate },
+  });
+  if (onLeave) {
+    req.session.flash = { type: "error", text: "You are on approved leave today, so you do not need to check in." };
+    return res.redirect("/dashboard");
+  }
+
+  const existing = await Attendance.findOne({ employee: user._id, date: today });
+  if (existing) {
+    req.session.flash = { type: "error", text: "You have already checked in today." };
+    return res.redirect("/dashboard");
+  }
+
+   const [startHour, startMinute] = (user.workStart || "08:30").split(":").map(Number);
+  const grace = user.graceMinutes ?? 15;
+  const late = kampalaMinutes(now) > startHour * 60 + startMinute + grace;
+  await Attendance.create({
+    employee: user._id,
+    date: today,
+    checkIn: now,
+    status: late ? "late" : "present",
+  });
+
+  req.session.flash = { type: "success", text: `Checked in at ${formatTime(now)}${late ? " (late)" : ""}.` };
+  res.redirect("/dashboard");
+});
+
+app.post("/attendance/check-out", requireAuth, async (req, res) => {
+  const user = res.locals.currentUser;
+  const now = new Date();
+  const record = await Attendance.findOne({ employee: user._id, date: kampalaDate(now) });
+
+  if (!record) {
+    req.session.flash = { type: "error", text: "You must check in before you can check out." };
+    return res.redirect("/dashboard");
+  }
+  if (record.checkOut) {
+    req.session.flash = { type: "error", text: "You have already checked out today." };
+    return res.redirect("/dashboard");
+  }
+
+  record.checkOut = now;
+  await record.save();
+
+  req.session.flash = { type: "success", text: `Checked out at ${formatTime(now)}.` };
+  res.redirect("/dashboard");
+});
+// 12. Attendance corrections: request (employee) and review (line manager, or HR if no manager)
+const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+app.post("/attendance/corrections", requireAuth, async (req, res) => {
+  const user = res.locals.currentUser;
+  const { date, checkIn, checkOut, reason } = req.body;
+  const out = checkOut || "";
+
+  const fail = (text) => {
+    req.session.flash = { type: "error", text };
+    return res.redirect("/dashboard");
+  };
+
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date || "") || isNaN(new Date(date)) || date > kampalaDate()) {
+    return fail("Please choose a valid date that is not in the future.");
+  }
+  const weekday = new Date(date).getUTCDay();
+  if (weekday === 0 || weekday === 6) return fail("That date is a weekend. Attendance is only recorded on working days.");
+  if (!TIME_PATTERN.test(checkIn || "")) return fail("Please enter a valid check-in time.");
+  if (out && (!TIME_PATTERN.test(out) || out <= checkIn)) return fail("Check-out must be a valid time after the check-in time.");
+  if (!reason?.trim()) return fail("Please give a reason for the correction.");
+
+  const pending = await AttendanceCorrection.findOne({ employee: user._id, date, status: "pending" });
+  if (pending) return fail("You already have a pending correction for that date.");
+
+  await AttendanceCorrection.create({ employee: user._id, date, checkIn, checkOut: out, reason });
+
+  req.session.flash = { type: "success", text: "Correction request submitted." };
+  res.redirect("/dashboard");
+});
+
+app.post("/corrections/:id/review", requireAuth, async (req, res) => {
+  const user = res.locals.currentUser;
+  const { action, reviewNote } = req.body;
+  const correction = await AttendanceCorrection.findById(req.params.id);
+  const employee = correction ? await User.findById(correction.employee) : null;
+
+  const allowed =
+    correction &&
+    employee &&
+    correction.status === "pending" &&
+    ((user.role === "manager" && String(employee.manager) === String(user._id)) ||
+      (user.role === "hr" && !employee.manager));
+
+  if (!allowed) {
+    req.session.flash = { type: "error", text: "Correction not found, not yours to review, or already reviewed." };
+    return res.redirect("/dashboard");
+  }
+  if (!["approve", "reject"].includes(action)) {
+    req.session.flash = { type: "error", text: "Invalid action." };
+    return res.redirect("/dashboard");
+  }
+  if (action === "reject" && !reviewNote?.trim()) {
+    req.session.flash = { type: "error", text: "Please give a reason when rejecting a correction." };
+    return res.redirect("/dashboard");
+  }
+
+  if (action === "approve") {
+    const checkInDate = new Date(`${correction.date}T${correction.checkIn}:00+03:00`);
+    const checkOutDate = correction.checkOut ? new Date(`${correction.date}T${correction.checkOut}:00+03:00`) : null;
+    const [startHour, startMinute] = (employee.workStart || "08:30").split(":").map(Number);
+    const [inHour, inMinute] = correction.checkIn.split(":").map(Number);
+    const late = inHour * 60 + inMinute > startHour * 60 + startMinute + (employee.graceMinutes ?? 15);
+
+    await Attendance.findOneAndUpdate(
+      { employee: employee._id, date: correction.date },
+      { checkIn: checkInDate, checkOut: checkOutDate, status: late ? "late" : "present" },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+  }
+
+  correction.status = action === "approve" ? "approved" : "rejected";
+  correction.reviewedBy = user._id;
+  correction.reviewNote = reviewNote || "";
+  await correction.save();
+
+  req.session.flash = { type: "success", text: `Correction ${correction.status}.` };
   res.redirect("/dashboard");
 });
 
