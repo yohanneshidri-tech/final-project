@@ -27,11 +27,19 @@ app.use(
   })
 );
 
-// 3. Make current user & flash messages available to all EJS templates
+// 3. Make current user, flash messages and status labels available to all EJS templates
+const statusLabels = {
+  pending_manager: "Awaiting manager",
+  pending_hr: "Awaiting HR",
+  approved: "Approved",
+  rejected: "Rejected",
+};
+
 app.use(async (req, res, next) => {
   res.locals.currentUser = null;
   res.locals.flash = req.session.flash || null;
   delete req.session.flash;
+  res.locals.statusLabel = (status) => statusLabels[status] || status;
 
   if (req.session.userId) {
     res.locals.currentUser = await User.findById(req.session.userId).lean();
@@ -52,6 +60,15 @@ const requireHR = (req, res, next) => {
   }
   next();
 };
+
+const requireManager = (req, res, next) => {
+  if (!res.locals.currentUser || res.locals.currentUser.role !== "manager") {
+    req.session.flash = { type: "error", text: "Access denied. Line Manager role required." };
+    return res.redirect("/dashboard");
+  }
+  next();
+};
+
 // 5. Public & Auth Routes
 app.get("/", (req, res) => {
   if (res.locals.currentUser) return res.redirect("/dashboard");
@@ -83,12 +100,12 @@ app.post("/logout", (req, res) => {
   });
 });
 
-// 6. Main Dashboard (Splits automatically between HR View & Employee View)
+// 6. Main Dashboard (HR view, Manager view or Employee view)
 app.get("/dashboard", requireAuth, async (req, res) => {
   const user = res.locals.currentUser;
 
   if (user.role === "hr") {
-    const staffList = await User.find({ role: "employee" }).sort({ name: 1 }).lean();
+    const staffList = await User.find({ role: { $in: ["employee", "manager"] } }).sort({ name: 1 }).lean();
     const leaveRequests = await LeaveRequest.find()
       .populate("employee", "name department position leaveBalance")
       .populate("reviewedBy", "name")
@@ -97,7 +114,7 @@ app.get("/dashboard", requireAuth, async (req, res) => {
 
     const stats = {
       totalStaff: staffList.length,
-      pendingCount: leaveRequests.filter((r) => r.status === "pending").length,
+      pendingCount: leaveRequests.filter((r) => r.status === "pending_hr").length,
       approvedCount: leaveRequests.filter((r) => r.status === "approved").length,
     };
 
@@ -109,11 +126,25 @@ app.get("/dashboard", requireAuth, async (req, res) => {
     });
   }
 
-  // Employee Dashboard
   const myRequests = await LeaveRequest.find({ employee: user._id })
     .populate("reviewedBy", "name")
     .sort({ createdAt: -1 })
     .lean();
+
+  if (user.role === "manager") {
+    const team = await User.find({ manager: user._id }).sort({ name: 1 }).lean();
+    const teamRequests = await LeaveRequest.find({ employee: { $in: team.map((m) => m._id) } })
+      .populate("employee", "name department position leaveBalance")
+      .sort({ createdAt: -1 })
+      .lean();
+
+    return res.render("manager-dashboard", {
+      title: "Manager Portal — StaffHub",
+      team,
+      teamRequests,
+      myRequests,
+    });
+  }
 
   res.render("employee-dashboard", {
     title: "My Portal — StaffHub",
@@ -152,7 +183,7 @@ app.post("/leaves", requireAuth, async (req, res) => {
 
   const overlap = await LeaveRequest.findOne({
     employee: user._id,
-    status: { $in: ["pending", "approved"] },
+    status: { $in: ["pending_manager", "pending_hr", "approved"] },
     startDate: { $lte: end },
     endDate: { $gte: start },
   });
@@ -176,18 +207,60 @@ app.post("/leaves", requireAuth, async (req, res) => {
     endDate: end,
     days,
     reason,
+    status: user.manager ? "pending_manager" : "pending_hr",
   });
 
-  req.session.flash = { type: "success", text: `Leave request for ${days} working day(s) submitted!` };
+  req.session.flash = {
+    type: "success",
+    text: `Leave request for ${days} working day(s) submitted and sent to ${user.manager ? "your manager" : "HR"}.`,
+  };
   res.redirect("/dashboard");
 });
-// 8. HR Action: Approve or Reject a Leave Request
+
+// 8. Line Manager Action: Review a team member's Leave Request
+app.post("/leaves/:id/manager-review", requireAuth, requireManager, async (req, res) => {
+  const user = res.locals.currentUser;
+  const { action, reviewNote } = req.body;
+  const leave = await LeaveRequest.findById(req.params.id).populate("employee", "manager");
+
+  if (
+    !leave ||
+    leave.status !== "pending_manager" ||
+    String(leave.employee?.manager) !== String(user._id)
+  ) {
+    req.session.flash = { type: "error", text: "Request not found, not in your team, or already reviewed." };
+    return res.redirect("/dashboard");
+  }
+
+  if (!["approve", "reject"].includes(action)) {
+    req.session.flash = { type: "error", text: "Invalid action." };
+    return res.redirect("/dashboard");
+  }
+
+  if (action === "reject" && !reviewNote?.trim()) {
+    req.session.flash = { type: "error", text: "Please give a reason when rejecting a request." };
+    return res.redirect("/dashboard");
+  }
+
+  leave.status = action === "approve" ? "pending_hr" : "rejected";
+  leave.managerReviewedBy = user._id;
+  leave.managerNote = reviewNote || "";
+  await leave.save();
+
+  req.session.flash = {
+    type: "success",
+    text: action === "approve" ? "Request approved and sent to HR." : "Request rejected.",
+  };
+  res.redirect("/dashboard");
+});
+
+// 9. HR Action: Approve or Reject a Leave Request
 app.post("/leaves/:id/review", requireAuth, requireHR, async (req, res) => {
   const { action, reviewNote } = req.body;
   const leave = await LeaveRequest.findById(req.params.id);
 
-  if (!leave || leave.status !== "pending") {
-    req.session.flash = { type: "error", text: "Leave request not found or already reviewed." };
+  if (!leave || leave.status !== "pending_hr") {
+    req.session.flash = { type: "error", text: "Leave request not found or not waiting for HR." };
     return res.redirect("/dashboard");
   }
 
@@ -224,7 +297,7 @@ app.post("/leaves/:id/review", requireAuth, requireHR, async (req, res) => {
   res.redirect("/dashboard");
 });
 
-// 9. HR Action: Add a New Employee
+// 10. HR Action: Add a New Employee
 app.post("/staff", requireAuth, requireHR, async (req, res) => {
   const { name, email, password, department, position, leaveBalance } = req.body;
 
@@ -248,9 +321,10 @@ app.post("/staff", requireAuth, requireHR, async (req, res) => {
   req.session.flash = { type: "success", text: `${name} added to StaffHub!` };
   res.redirect("/dashboard");
 });
+
 // Error handler: stops one bad request from crashing the server
 app.use((error, req, res, next) => {
-  console.error(error.message);
+    console.error(error);
   res.status(500).send("Something went wrong.");
 });
 

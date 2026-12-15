@@ -77,13 +77,22 @@ await LeaveRequest.create([
     reviewNote: "Approved. Enjoy your trip!",
   },
   {
+    employee: alice._id,
+    leaveType: "Personal",
+    startDate: new Date("2026-12-22"),
+    endDate: new Date("2026-12-23"),
+    days: 2,
+    reason: "Moving to a new house",
+    status: "pending_manager",
+  },
+  {
     employee: brian._id,
     leaveType: "Sick",
     startDate: new Date("2026-12-08"),
     endDate: new Date("2026-12-09"),
     days: 2,
     reason: "Dental appointment and recovery",
-    status: "pending",
+    status: "pending_hr",
   },
   {
     employee: clara._id,
@@ -92,7 +101,7 @@ await LeaveRequest.create([
     endDate: new Date("2026-12-18"),
     days: 1,
     reason: "Attending graduation ceremony",
-    status: "pending",
+    status: "pending_hr",
   },
 ]);
 

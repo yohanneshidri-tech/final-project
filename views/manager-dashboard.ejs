@@ -1,0 +1,62 @@
+<%- include("partials/header") %>
+
+<div class="stats-grid">
+  <div class="stat-card">
+    <h3>My Team</h3>
+    <div class="stat-value"><%= team.length %></div>
+  </div>
+  <div class="stat-card">
+    <h3>Waiting for My Review</h3>
+    <div class="stat-value" style="color: var(--warning);"><%= teamRequests.filter(r => r.status === "pending_manager").length %></div>
+  </div>
+</div>
+
+<div class="card" style="margin-bottom: 1.75rem;">
+  <h2>Team Leave Requests</h2>
+  <% if (teamRequests.length === 0) { %>
+    <p style="color: var(--muted);">No leave requests from your team yet.</p>
+  <% } else { %>
+    <table>
+      <thead>
+        <tr>
+          <th>Employee</th>
+          <th>Leave Details</th>
+          <th>Days</th>
+          <th>Status</th>
+          <th>Action / Note</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% teamRequests.forEach(r => { %>
+          <tr>
+            <td>
+              <strong><%= r.employee?.name %></strong><br />
+              <small style="color: var(--muted);"><%= r.employee?.position %> · <%= r.employee?.leaveBalance %>d left</small>
+            </td>
+            <td>
+              <strong><%= r.leaveType %></strong> (<%= r.startDate.toDateString() %> – <%= r.endDate.toDateString() %>)<br />
+              <small style="color: var(--muted);"><%= r.reason %></small>
+            </td>
+            <td><%= r.days %></td>
+            <td><span class="badge badge-<%= r.status %>"><%= statusLabel(r.status) %></span></td>
+            <td>
+              <% if (r.status === "pending_manager") { %>
+                <form action="/leaves/<%= r._id %>/manager-review" method="POST" style="display:flex; gap:0.4rem; flex-wrap:wrap;">
+                  <input type="text" name="reviewNote" placeholder="Note (required to reject)" style="width:170px; padding:0.35rem 0.5rem; font-size:0.8rem;" />
+                  <button type="submit" name="action" value="approve" class="btn btn-sm btn-success">Approve</button>
+                  <button type="submit" name="action" value="reject" class="btn btn-sm btn-danger">Reject</button>
+                </form>
+              <% } else { %>
+                <small style="color: var(--muted);"><%= r.managerNote || r.reviewNote || "—" %></small>
+              <% } %>
+            </td>
+          </tr>
+        <% }) %>
+      </tbody>
+    </table>
+  <% } %>
+</div>
+
+<%- include("partials/leave-panels") %>
+
+<%- include("partials/footer") %>

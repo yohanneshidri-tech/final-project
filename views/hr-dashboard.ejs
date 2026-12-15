@@ -42,16 +42,18 @@
               <small style="color: var(--muted);"><%= req.reason %></small>
             </td>
             <td><%= req.days %></td>
-            <td><span class="badge badge-<%= req.status %>"><%= req.status %></span></td>
+            <td><span class="badge badge-<%= req.status %>"><%= statusLabel(req.status) %></span></td>
             <td>
-              <% if (req.status === "pending") { %>
+              <% if (req.status === "pending_hr") { %>
                 <form action="/leaves/<%= req._id %>/review" method="POST" style="display:flex; gap:0.4rem; flex-wrap:wrap;">
-                  <input type="text" name="reviewNote" placeholder="Optional note" style="width:140px; padding:0.35rem 0.5rem; font-size:0.8rem;" />
+                  <input type="text" name="reviewNote" placeholder="Note (required to reject)" style="width:160px; padding:0.35rem 0.5rem; font-size:0.8rem;" />
                   <button type="submit" name="action" value="approve" class="btn btn-sm btn-success">Approve</button>
                   <button type="submit" name="action" value="reject" class="btn btn-sm btn-danger">Reject</button>
                 </form>
+              <% } else if (req.status === "pending_manager") { %>
+                <small style="color: var(--muted);">Waiting for the line manager</small>
               <% } else { %>
-                <small style="color: var(--muted);"><%= req.reviewNote || "Reviewed" %></small>
+                <small style="color: var(--muted);"><%= req.reviewNote || req.managerNote || "Reviewed" %></small>
               <% } %>
             </td>
           </tr>

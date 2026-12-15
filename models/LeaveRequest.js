@@ -18,9 +18,15 @@ const leaveRequestSchema = new mongoose.Schema(
     reason: { type: String, required: true, trim: true },
     status: {
       type: String,
-      enum: ["pending", "approved", "rejected"],
-      default: "pending",
+      enum: ["pending_manager", "pending_hr", "approved", "rejected"],
+      default: "pending_hr",
     },
+    managerReviewedBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    managerNote: { type: String, trim: true, default: "" },
     reviewedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",

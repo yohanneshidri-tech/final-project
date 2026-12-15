@@ -121,3 +121,5 @@ th { color: var(--muted); font-weight: 600; font-size: 0.8rem; text-transform: u
   font-size: 0.82rem;
   color: #1e3a8a;
 }
+.badge-pending_manager { background: #e0e7ff; color: #3730a3; }
+.badge-pending_hr { background: #fef3c7; color: #92400e; }
